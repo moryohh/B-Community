@@ -518,6 +518,13 @@ async function startServer() {
   // CORS middleware for Community API and Site 1
   app.use(communityCorsMiddleware);
 
+  // Lightweight public health endpoint used only to wake the Render instance.
+  // It intentionally avoids Supabase, authentication, and all database queries.
+  app.get('/healthz', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.status(200).json({ status: 'ok' });
+  });
+
   // =========================================================================
   // External Platform Ingestion API (/api/v1/ocr/process & /api/ocr/process)
   // Architecture Flow:
