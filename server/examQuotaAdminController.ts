@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { AuthenticatedRequest, getAdminAClient } from './communityAuth';
 
 const PRESET_LIMITS = new Set([-1, 1, 4, 10]);
+const PLANS = new Set(['free', 'free_expanded', 'paid', 'golden', 'custom']);
 
 function dbOr503(res: Response) {
   const db = getAdminAClient();
@@ -27,7 +28,7 @@ export async function getExamQuotaDashboard(req: AuthenticatedRequest, res: Resp
   const perPage = 30;
   const [{ data: settings, error: settingsError }, usersResult] = await Promise.all([
     db.from('exam_quota_settings')
-      .select('id,daily_limit,monthly_limit,ministry_limit,room_hourly_limit,paid_multiplier,timezone,updated_at')
+      .select('id,daily_limit,monthly_limit,ministry_limit,room_hourly_limit,paid_multiplier,default_plan,timezone,updated_at')
       .eq('id', 1).single(),
     db.auth.admin.listUsers({ page, perPage }),
   ]);
@@ -82,11 +83,12 @@ export async function updateExamQuotaSettings(req: AuthenticatedRequest, res: Re
     monthly_limit: monthly,
     ministry_limit: ministry,
     room_hourly_limit: roomHourly,
-    paid_multiplier: 2,
+    paid_multiplier: 5,
+    default_plan: ['free','free_expanded','paid','golden'].includes(req.body.default_plan) ? req.body.default_plan : 'free_expanded',
     updated_at: new Date().toISOString(),
   };
   const { data, error } = await db.from('exam_quota_settings').update(update).eq('id', 1)
-    .select('id,daily_limit,monthly_limit,ministry_limit,room_hourly_limit,paid_multiplier,timezone,updated_at').single();
+    .select('id,daily_limit,monthly_limit,ministry_limit,room_hourly_limit,paid_multiplier,default_plan,timezone,updated_at').single();
   if (error) return res.status(500).json({ error: error.message });
   await db.from('exam_quota_audit_log').insert({
     admin_user_id: req.user?.id,
@@ -101,18 +103,19 @@ export async function updateAccountExamEntitlement(req: AuthenticatedRequest, re
   const userId = String(req.params.userId || '');
   if (!/^[0-9a-f-]{36}$/i.test(userId)) return res.status(400).json({ error: 'معرّف الحساب غير صالح.' });
   const body = req.body || {};
+  const { data: existing } = await db.from('account_exam_entitlements').select('*').eq('user_id', userId).maybeSingle();
   const row = {
     user_id: userId,
-    plan: ['free', 'premium', 'custom'].includes(body.plan) ? body.plan : 'free',
+    plan: PLANS.has(body.plan) ? body.plan : 'free_expanded',
     status: ['active', 'exam_blocked', 'blocked'].includes(body.status) ? body.status : 'active',
-    unlimited_exams: Boolean(body.unlimited_exams),
-    daily_limit_override: optionalOverride(body.daily_limit_override),
-    monthly_limit_override: optionalOverride(body.monthly_limit_override),
-    ministry_limit_override: optionalOverride(body.ministry_limit_override),
-    room_hourly_limit_override: optionalOverride(body.room_hourly_limit_override),
-    monthly_ministry_limit_override: null,
+    unlimited_exams: body.unlimited_exams === undefined ? Boolean(existing?.unlimited_exams) : Boolean(body.unlimited_exams),
+    daily_limit_override: body.daily_limit_override === undefined ? (existing?.daily_limit_override ?? null) : optionalOverride(body.daily_limit_override),
+    monthly_limit_override: body.monthly_limit_override === undefined ? (existing?.monthly_limit_override ?? null) : optionalOverride(body.monthly_limit_override),
+    ministry_limit_override: body.ministry_limit_override === undefined ? (existing?.ministry_limit_override ?? null) : optionalOverride(body.ministry_limit_override),
+    room_hourly_limit_override: body.room_hourly_limit_override === undefined ? (existing?.room_hourly_limit_override ?? null) : optionalOverride(body.room_hourly_limit_override),
+    monthly_ministry_limit_override: existing?.monthly_ministry_limit_override ?? null,
     valid_until: body.valid_until || null,
-    notes: String(body.notes || '').slice(0, 1000) || null,
+    notes: body.notes === undefined ? (existing?.notes ?? null) : (String(body.notes || '').slice(0, 1000) || null),
     updated_at: new Date().toISOString(),
     updated_by: req.user?.id,
   };

@@ -25,13 +25,21 @@ function label(value: number) {
   return value === -1 ? 'مفتوح' : String(value);
 }
 
-function paidLabel(value: number) {
-  return value === -1 ? 'مفتوح' : String(value * 2);
+export const PLANS = [
+  { id: 'free', name: 'خطة مجانية', multiplier: 1 },
+  { id: 'free_expanded', name: 'خطة مجانية موسعة', multiplier: 2 },
+  { id: 'paid', name: 'خطة مدفوعة', multiplier: 5 },
+  { id: 'golden', name: 'خطة ذهبية', multiplier: 10 },
+] as const;
+function planMultiplier(plan?: string) {
+  return PLANS.find((item) => item.id === plan)?.multiplier || 1;
 }
-
-function effective(value: number, premium: boolean) {
+function planLabel(value: number, multiplier: number) {
+  return value === -1 ? 'مفتوح' : String(value * multiplier);
+}
+function effective(value: number, plan?: string) {
   if (value === -1) return '∞';
-  return String(value * (premium ? 2 : 1));
+  return String(value * planMultiplier(plan));
 }
 
 export function ExamQuotaManagement() {
@@ -64,6 +72,7 @@ export function ExamQuotaManagement() {
           monthly_limit: data.settings.monthly_limit,
           ministry_limit: data.settings.ministry_limit,
           room_hourly_limit: data.settings.room_hourly_limit,
+          default_plan: data.settings.default_plan || 'free_expanded',
         }),
       });
       setData((current: any) => ({ ...current, settings: result.settings }));
@@ -78,7 +87,7 @@ export function ExamQuotaManagement() {
   const saveUser = async (user: UserRow) => {
     try {
       const entitlement = {
-        plan: user.entitlement?.plan || 'free',
+        plan: user.entitlement?.plan || data.settings.default_plan || 'free_expanded',
         status: user.entitlement?.status || 'active',
         valid_until: user.entitlement?.valid_until || null,
       };
@@ -99,7 +108,7 @@ export function ExamQuotaManagement() {
   const editUser = (id: string, field: string, value: any) => setData((current: any) => ({
     ...current,
     users: current.users.map((row: UserRow) => row.id === id
-      ? { ...row, entitlement: { plan: 'free', status: 'active', ...(row.entitlement || {}), [field]: value } }
+      ? { ...row, entitlement: { plan: data.settings.default_plan || 'free_expanded', status: 'active', ...(row.entitlement || {}), [field]: value } }
       : row),
   }));
 
@@ -121,11 +130,16 @@ export function ExamQuotaManagement() {
     <section className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm">
       <div className="mb-2 flex items-center gap-2">
         <ShieldCheck className="text-emerald-600" />
-        <h2 className="font-black">حدود المجاني والمدفوع في موقع A</h2>
+        <h2 className="font-black">خطط الموارد في موقع A</h2>
       </div>
       <p className="mb-5 text-sm text-slate-600">
-        اختر حد المجاني. المدفوع يحسب تلقائياً ×2، أما «مفتوح» فيبقى مفتوحاً. التحقق والمنع يتمان داخل A.
+        الخطة الحالية المعتمدة: خطة مجانية موسعة ×2. المجانية ×1، المدفوعة ×5، الذهبية ×10، و«مفتوح» يبقى مفتوحاً. التحقق والمنع يتمان داخل A.
       </p>
+      <label className="mb-4 block text-sm font-black">الخطة الحالية المعتمدة
+        <select value={data.settings.default_plan || 'free_expanded'} onChange={(e) => setData({ ...data, settings: { ...data.settings, default_plan: e.target.value } })} className="mt-2 w-full rounded-xl border p-3">
+          {PLANS.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} ×{plan.multiplier}</option>)}
+        </select>
+      </label>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => {
           const value = Number(data.settings[card.key]);
@@ -145,8 +159,7 @@ export function ExamQuotaManagement() {
               >{label(option)}</button>)}
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 text-center text-xs font-bold">
-              <div className="rounded-lg bg-slate-100 p-2">مجاني: {label(value)}</div>
-              <div className="rounded-lg bg-amber-50 p-2 text-amber-800">مدفوع: {paidLabel(value)}</div>
+              {PLANS.map((plan) => <div key={plan.id} className="rounded-lg bg-slate-100 p-2">{plan.name} ×{plan.multiplier}: {planLabel(value, plan.multiplier)}</div>)}
             </div>
           </article>;
         })}
@@ -175,7 +188,7 @@ export function ExamQuotaManagement() {
 
     <div className="space-y-3">{data.users.map((user: UserRow) => {
       const ent = user.entitlement || {};
-      const premium = ent.plan === 'premium';
+      const plan = ent.plan || data.settings.default_plan || 'free_expanded';
       return <article key={user.id} className="rounded-2xl border bg-white p-4 shadow-sm">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -183,16 +196,15 @@ export function ExamQuotaManagement() {
             <div className="text-xs text-slate-500">{user.email}</div>
           </div>
           <div className="flex flex-wrap gap-2 text-xs font-bold">
-            <span className="rounded-lg bg-sky-50 px-2 py-1 text-sky-700">يومي {user.usage.daily}/{effective(data.settings.daily_limit, premium)}</span>
-            <span className="rounded-lg bg-violet-50 px-2 py-1 text-violet-700">شهري {user.usage.monthly}/{effective(data.settings.monthly_limit, premium)}</span>
-            <span className="rounded-lg bg-rose-50 px-2 py-1 text-rose-700">وزاري {user.usage.ministry}/{effective(data.settings.ministry_limit, premium)}</span>
-            <span className="rounded-lg bg-emerald-50 px-2 py-1 text-emerald-700">غرف/ساعة {effective(data.settings.room_hourly_limit, premium)}</span>
+            <span className="rounded-lg bg-sky-50 px-2 py-1 text-sky-700">يومي {user.usage.daily}/{effective(data.settings.daily_limit, plan)}</span>
+            <span className="rounded-lg bg-violet-50 px-2 py-1 text-violet-700">شهري {user.usage.monthly}/{effective(data.settings.monthly_limit, plan)}</span>
+            <span className="rounded-lg bg-rose-50 px-2 py-1 text-rose-700">وزاري {user.usage.ministry}/{effective(data.settings.ministry_limit, plan)}</span>
+            <span className="rounded-lg bg-emerald-50 px-2 py-1 text-emerald-700">غرف/ساعة {effective(data.settings.room_hourly_limit, plan)}</span>
           </div>
         </div>
         <div className="grid gap-2 md:grid-cols-3">
-          <select value={ent.plan || 'free'} onChange={e => editUser(user.id, 'plan', e.target.value)} className="rounded-lg border p-2">
-            <option value="free">مجاني</option>
-            <option value="premium">مدفوع ×2</option>
+          <select value={ent.plan || data.settings.default_plan || 'free_expanded'} onChange={e => editUser(user.id, 'plan', e.target.value)} className="rounded-lg border p-2">
+            {PLANS.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} ×{plan.multiplier}</option>)}
           </select>
           <select value={ent.status || 'active'} onChange={e => editUser(user.id, 'status', e.target.value)} className="rounded-lg border p-2">
             <option value="active">نشط</option>
