@@ -26,13 +26,13 @@ function label(value: number) {
 }
 
 export const PLANS = [
-  { id: 'free', name: 'خطة مجانية', multiplier: 1 },
-  { id: 'free_expanded', name: 'خطة مجانية موسعة', multiplier: 2 },
-  { id: 'paid', name: 'خطة مدفوعة', multiplier: 5 },
-  { id: 'golden', name: 'خطة ذهبية', multiplier: 10 },
+  { id: 'free', name: 'خطة مجانية', multiplier: 5 },
+  { id: 'free_expanded', name: 'خطة مجانية موسعة', multiplier: 10 },
+  { id: 'paid', name: 'خطة مدفوعة', multiplier: 25 },
+  { id: 'golden', name: 'خطة ذهبية', multiplier: 50 },
 ] as const;
 function planMultiplier(plan?: string) {
-  return PLANS.find((item) => item.id === plan)?.multiplier || 1;
+  return PLANS.find((item) => item.id === plan)?.multiplier || 5;
 }
 function planLabel(value: number, multiplier: number) {
   return value === -1 ? 'مفتوح' : String(value * multiplier);
@@ -133,7 +133,7 @@ export function ExamQuotaManagement() {
         <h2 className="font-black">خطط الموارد في موقع A</h2>
       </div>
       <p className="mb-5 text-sm text-slate-600">
-        الخطة الحالية المعتمدة: خطة مجانية موسعة ×2. المجانية ×1، المدفوعة ×5، الذهبية ×10، و«مفتوح» يبقى مفتوحاً. التحقق والمنع يتمان داخل A.
+        الحصة مضروبة ×5 للكل ومثبتة: المجانية ×5، المجانية الموسعة ×10 وهي الحالية المعتمدة، المدفوعة ×25، الذهبية ×50، و«مفتوح» يبقى مفتوحاً. التحقق والمنع يتمان داخل A.
       </p>
       <label className="mb-4 block text-sm font-black">الخطة الحالية المعتمدة
         <select value={data.settings.default_plan || 'free_expanded'} onChange={(e) => setData({ ...data, settings: { ...data.settings, default_plan: e.target.value } })} className="mt-2 w-full rounded-xl border p-3">

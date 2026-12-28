@@ -83,7 +83,7 @@ export async function updateExamQuotaSettings(req: AuthenticatedRequest, res: Re
     monthly_limit: monthly,
     ministry_limit: ministry,
     room_hourly_limit: roomHourly,
-    paid_multiplier: 5,
+    paid_multiplier: 25,
     default_plan: ['free','free_expanded','paid','golden'].includes(req.body.default_plan) ? req.body.default_plan : 'free_expanded',
     updated_at: new Date().toISOString(),
   };
